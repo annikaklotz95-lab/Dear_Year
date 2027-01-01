@@ -1,0 +1,54 @@
+name: Dear Year – Signaturschlüssel EINMAL erstellen
+
+on:
+  workflow_dispatch:
+
+jobs:
+  create-signing-key:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Generate signing key
+        env:
+          DEARYEAR_KEYSTORE_B64: ${{ secrets.DEARYEAR_KEYSTORE_B64 }}
+          DEARYEAR_SIGNING_PASSWORD: ${{ secrets.DEARYEAR_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${DEARYEAR_KEYSTORE_B64:-}" ]]; then
+            echo "::error::DEARYEAR_KEYSTORE_B64 is already configured; refusing to generate another key."
+            exit 1
+          fi
+
+          if [[ -z "${DEARYEAR_SIGNING_PASSWORD:-}" ]]; then
+            echo "::error::The DEARYEAR_SIGNING_PASSWORD repository secret is required."
+            exit 1
+          fi
+
+          keystore="$RUNNER_TEMP/dearyear-signing-key.p12"
+          trap 'rm -f "$keystore"' EXIT
+
+          keytool -genkeypair \
+            -alias dearyear \
+            -keyalg RSA \
+            -keysize 3072 \
+            -validity 10000 \
+            -storetype PKCS12 \
+            -keystore "$keystore" \
+            -dname "CN=Dear Year" \
+            -storepass:env DEARYEAR_SIGNING_PASSWORD \
+            -keypass:env DEARYEAR_SIGNING_PASSWORD
+
+          base64 --wrap=0 "$keystore" > dearyear-signing-key.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DearYear-Schluessel-NICHT-TEILEN
+          path: dearyear-signing-key.txt
+          retention-days: 1
+          if-no-files-found: error
