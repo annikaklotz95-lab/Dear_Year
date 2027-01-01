@@ -246,7 +246,7 @@ public final class MainActivity extends Activity {
             if(!history.isEmpty()){gap(empty,8);add(empty,button("Letzte Entscheidung rückgängig",false,this::undo));}return;
         }
         final Photo shown=current;LinearLayout meta=row();TextView d=text(date(shown),14,GOLD);meta.addView(d,new LinearLayout.LayoutParams(0,-2,1));TextView dateEdit=text("Datum ändern",12,MUTED);dateEdit.setPadding(dp(10),dp(9),dp(0),dp(9));dateEdit.setOnClickListener(v->editDate(shown));meta.addView(dateEdit);add(p,meta);
-        FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(BLACK);frame.setClipToOutline(true);ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Foto vom "+date(shown));frame.addView(image,new FrameLayout.LayoutParams(-1,-1));load(image,1100);
+        FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(BLACK);frame.setClipToOutline(true);ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Foto vom "+date(shown));frame.addView(image,new FrameLayout.LayoutParams(-1,-1));load(image,shown,1100);
         p.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
         TextView status=text(shown.decision==1?"✓ Ausgewählt":shown.decision==2?"★ Lieblingsfoto":shown.decision==3?"× Nicht im Buch":"",12,GOLD);
         if(shown.decision!=0){status.setBackground(shape(0xdd202120,8));pad(status,8);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);lp.setMargins(dp(7),dp(7),0,0);frame.addView(status,lp);}
