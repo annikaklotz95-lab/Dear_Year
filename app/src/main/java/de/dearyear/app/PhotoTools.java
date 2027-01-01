@@ -68,10 +68,13 @@ final class PhotoTools {
         Photo best; Analysis analysis; Group(Photo p,Analysis a){best=p;analysis=a;photos.add(p);}
     }
     // Groups only close-in-time images with similar 64-bit perceptual hashes. Uncertain matches remain separate.
-    static List<Group> groups(Context c,List<Photo> photos){
+    static List<Group> groups(Context c,List<Photo> photos){return groups(c,photos,n->{},()->false);}
+    static List<Group> groups(Context c,List<Photo> photos,java.util.function.IntConsumer done,java.util.function.BooleanSupplier canceled){
         ArrayList<Photo> sorted=new ArrayList<>(photos);sorted.sort(Comparator.comparingLong(Photo::date));
         ArrayList<Group> groups=new ArrayList<>();
+        int n=0;
         for(Photo p:sorted){
+            if(canceled.getAsBoolean())break;
             Analysis a=analyze(c,p);Group matched=null;
             for(int i=groups.size()-1;i>=Math.max(0,groups.size()-16);i--){
                 Group g=groups.get(i);
@@ -80,6 +83,7 @@ final class PhotoTools {
             }
             if(matched==null)groups.add(new Group(p,a));
             else {matched.photos.add(p);if(a.quality>matched.analysis.quality){matched.best=p;matched.analysis=a;}}
+            done.accept(++n);
         }
         return groups;
     }
@@ -88,7 +92,7 @@ final class PhotoTools {
         String safe=p.name.replaceAll("[/\\\\:*?\"<>|]","_");
         String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date(p.date()));
         ContentValues v=new ContentValues();
-        v.put(MediaStore.MediaColumns.DISPLAY_NAME,String.format(Locale.ROOT,"%05d_%s_%s",index,stamp,safe));
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME,stamp+"_"+p.key.substring(0,12)+"_"+safe);
         v.put(MediaStore.MediaColumns.MIME_TYPE,p.mime);v.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/"+directory);
         v.put(MediaStore.MediaColumns.IS_PENDING,1);v.put(MediaStore.Images.ImageColumns.DATE_TAKEN,p.date());
         Uri out=r.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),v);
@@ -99,6 +103,36 @@ final class PhotoTools {
             }
             v.clear();v.put(MediaStore.MediaColumns.IS_PENDING,0);r.update(out,v,null,null);return out;
         }catch(Exception e){r.delete(out,null,null);throw e;}
+    }
+    static TripDetector.Point gps(Context c,Photo p){
+        try(InputStream in=c.getContentResolver().openInputStream(MediaStore.setRequireOriginal(p.uri))){
+            if(in==null)return null;
+            android.media.ExifInterface exif=new android.media.ExifInterface(in);
+            float[] ll=new float[2];
+            if(exif.getLatLong(ll)&&Float.isFinite(ll[0])&&Float.isFinite(ll[1])&&Math.abs(ll[0])<=90&&Math.abs(ll[1])<=180)
+                return new TripDetector.Point(p.key,p.date(),ll[0],ll[1]);
+        }catch(Exception ignored){}
+        return null;
+    }
+    static String[] exportInfo(Context c,Uri uri){
+        try(Cursor row=c.getContentResolver().query(uri,new String[]{"_display_name","relative_path","_size","owner_package_name"},null,null,null)){
+            if(row==null||!row.moveToFirst())return null;
+            return new String[]{row.getString(0),row.getString(1),Long.toString(row.getLong(2)),row.getString(3)};
+        }
+    }
+    // 1 = verified app-owned copy, 0 = missing, -1 = cannot verify. Never delete on uncertainty.
+    static int checkExport(Context c,String folder,Store.ExportEntry entry){
+        try{
+            Uri uri=Uri.parse(entry.uri);
+            if(!"content".equals(uri.getScheme())||!"media".equals(uri.getAuthority()))return -1;
+            String[] info=exportInfo(c,uri);if(info==null)return 0;
+            String expected=Environment.DIRECTORY_PICTURES+"/"+folder+"/";
+            return expected.equals(info[1])&&entry.name.equals(info[0])&&entry.size==Long.parseLong(info[2])&&c.getPackageName().equals(info[3])?1:-1;
+        }catch(Exception e){return -1;}
+    }
+    static boolean removeExport(Context c,String folder,Store.ExportEntry entry,Set<String> sources){
+        if(sources.contains(entry.uri)||checkExport(c,folder,entry)!=1)return false;
+        try{return c.getContentResolver().delete(Uri.parse(entry.uri),null,null)>0;}catch(Exception e){return false;}
     }
     static Uri saveDownload(Context c,String name,String mime,byte[] content)throws Exception{
         ContentValues v=new ContentValues();v.put(MediaStore.MediaColumns.DISPLAY_NAME,name);v.put(MediaStore.MediaColumns.MIME_TYPE,mime);

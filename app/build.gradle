@@ -1,4 +1,8 @@
 plugins { id 'com.android.application' }
+
+def keyFile = System.getenv('DEARYEAR_KEYSTORE_FILE')
+def signingPassword = System.getenv('DEARYEAR_SIGNING_PASSWORD')
+
 android {
     namespace 'de.dearyear.app'
     compileSdk 35
@@ -6,8 +10,24 @@ android {
         applicationId 'de.dearyear.app'
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
+    }
+    signingConfigs {
+        if (keyFile && signingPassword) {
+            persistentTest {
+                storeFile file(keyFile)
+                storePassword signingPassword
+                keyAlias 'dearyear'
+                keyPassword signingPassword
+                storeType 'PKCS12'
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (keyFile && signingPassword) signingConfig signingConfigs.persistentTest
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
